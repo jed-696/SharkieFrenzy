@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -46,7 +49,9 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - uses: actions/upload-artifact@v6
-        with:
-          name: SharkieFrenzy-apk
-          path: project/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp project/android/app/build/outputs/apk/debug/app-debug.apk SharkieFrenzy.apk
+          gh release create "apk-${{ github.run_number }}-${{ github.run_attempt }}" SharkieFrenzy.apk --title "Sharkie Frenzy ${{ github.run_number }}" --notes "Sharkie Frenzy APK" --latest
