@@ -1,0 +1,124 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Sharkie Frenzy!</title>
+<meta name="claude:search" content="Sharkie Frenzy is an arcade fish-eating game. Steer a small shark, eat smaller fish to grow through three sizes, avoid bigger ones, and spend coins on sharks and hats. Bright cartoon ocean.">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden;background:#053a5c;touch-action:none;font-family:"Lilita One",system-ui;color:#fff}
+body{display:flex;align-items:center;justify-content:center}
+#w{position:relative;width:min(100vw,177vh);aspect-ratio:16/9;container-type:inline-size}
+canvas{width:100%;height:100%;display:block}
+#ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2cqw;text-align:center;font-size:2.6cqw;overflow:auto}
+#ui:empty{pointer-events:none}
+h1{font-size:8cqw;color:#ffd83d;-webkit-text-stroke:.5cqw #083b7a;paint-order:stroke fill;font-weight:400}
+.r{display:flex;gap:1.5cqw;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;color:#083b7a;background:#ffd83d;border:0;border-bottom:.6cqw solid #c98a00;border-radius:9cqw;padding:1.4cqw 3cqw}
+button.d{width:7cqw;height:7cqw;padding:0}
+button.b{background:#ff8a4c;border-color:#b8440f}
+button:disabled{opacity:.4}
+h1{animation:bob 2s ease-in-out infinite}button:active{transform:scale(.9)}@keyframes bob{50%{transform:translateY(-1cqw)}}
+@media(prefers-reduced-motion:reduce){h1{animation:none}}
+</style></head><body>
+<div id="w"><canvas id="c" width="800" height="450"></canvas><div id="ui"></div></div>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),ui=document.getElementById('ui');
+let S={coins:0,done:0,own:['Reef'],shark:'Reef',skin:'',ctl:'Touch',dt:true,snd:true};
+try{Object.assign(S,JSON.parse(localStorage.sf||'{}'))}catch(e){}
+const save=()=>{try{localStorage.sf=JSON.stringify(S)}catch(e){}};
+const SH={Reef:['#7d93a8',0,1,100],Tiger:['#d99a3d',300,1.1,100],Hammerhead:['#8c8fb5',600,1.2,110],'Great White':['#c9d6de',1200,1.25,130]};
+const SK={'Top hat':150,'Bow tie':200};
+let st='title',G,keys={x:0,y:0},aim=null,boost=false,last=0,tap=0;
+let ac,fx=[],shake=0,chomp=0,since=0;
+function beep(f,to,d,type='square',vol=.12,delay=0){if(!S.snd||!ac)return;const t=ac.currentTime+delay,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(vol,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d)}
+const sfx={click:()=>beep(600,900,.07),eat:()=>{beep(300,80,.12);beep(500,900,.08,'sine',.2,.08)},hurt:()=>beep(160,40,.4,'sawtooth',.25),dash:()=>beep(200,1200,.25,'sine',.2),coin:()=>{beep(988,988,.08);beep(1319,1319,.2,'square',.12,.08)},power:()=>beep(300,1500,.5,'triangle',.25),grow:()=>[392,523,659,784].forEach((n,i)=>beep(n,n,.14,'square',.12,i*.09)),win:()=>[523,659,784,1047,784,1047].forEach((n,i)=>beep(n,n,.2,'square',.12,i*.14)),lose:()=>[392,330,262,196].forEach((n,i)=>beep(n,n*.95,.3,'triangle',.25,i*.22))};
+addEventListener('pointerdown',()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}},true);
+function pop(x,y,col,text){for(let i=0;i<10;i++)fx.push({x,y,vx:Math.random()*240-120,vy:Math.random()*240-120,l:.6,col});if(text)fx.push({x,y,vx:0,vy:-50,l:1,text,col:'#fff'})}
+function screen(h){ui.style.pointerEvents='';ui.innerHTML=h}
+const btn=(t,a,cl='',off)=>`<button class="${cl}" data-a="${a}" ${off?'disabled':''}>${t}</button>`;
+function splash(){st='splash';since=performance.now();screen('');setTimeout(()=>{st='load';screen('<div style="margin-top:28cqw">Loading</div>');setTimeout(title,2200)},1800)}
+function title(){st='title';screen(`<h1>Sharkie Frenzy!</h1>${btn('Press to start','menu')}`)}
+function menu(){st='menu';screen(`<h1>Sharkie Frenzy!</h1><div>🪙 ${S.coins}</div><div class="r">${btn('🧺 Shop','shop')}${btn('🦈 Campaign','map')}${btn('⚙️ Settings','set')}</div>`)}
+function map(){st='map';let h='';for(let i=0;i<7;i++){const bonus=i%3==2,need=bonus?i-1:i-Math.floor(i/3);
+h+=btn(bonus?'★ Hard bonus':'● '+(need+1),'play:'+need+':'+(bonus?1:0),bonus?'b':'',need>S.done)}
+screen(`<h1>Campaign</h1><div class="r">🏝️ ${h}</div>${btn('Back','menu')}`)}
+function shop(tab='s'){const list=tab=='s'?Object.keys(SH):Object.keys(SK);
+screen(`<div>🪙 ${S.coins}</div><div class="r">${btn('Sharks','tab:s')}${btn('Skins','tab:k')}</div>`+list.map(n=>{const cost=tab=='s'?SH[n][1]:SK[n],own=S.own.includes(n),on=S.shark==n||S.skin==n;
+return `<div class="r">${n} ${btn(on?'Equipped':own?'Equip':'Buy 🪙'+cost,'buy:'+n+':'+tab,'',!own&&S.coins<cost)}</div>`}).join('')+btn('Back','menu'))}
+function settings(back){screen(`<h1>Settings</h1><div class="r">Steering ${['Touch','Joystick','D-pad'].map(n=>btn((S.ctl==n?'✔ ':'')+n,'ctl:'+n+':'+back)).join('')}</div>${btn('Sound: '+(S.snd?'on':'off'),'snd:'+back)}${btn('Double-tap dash: '+(S.dt?'on':'off'),'dt:'+back)}${btn('Back',back)}`)}
+function play(lv,bonus){aim=joy=null;keys={x:0,y:0};boost=false;G={lv,bonus,x:400,y:225,face:1,pts:0,hp:SH[S.shark][3],en:100,power:1,shield:0,inv:0,dash:0,t:0,fish:[],coin:0};st='play';fx=[];shake=chomp=0;hud()}
+function hud(){const d=(t,x,y)=>`<button class="d" data-k="${x},${y}">${t}</button>`;
+screen(`<div style="position:absolute;top:2cqw;right:2cqw">${btn('Ⅱ','pause')}</div>
+<div style="position:absolute;bottom:2cqw;right:2cqw" class="r"><button data-boost>Dash</button>${btn('Shield ×'+G.power,'power','b',!G.power)}</div>
+${S.ctl=='D-pad'?`<div style="position:absolute;bottom:2cqw;left:2cqw" class="r">${d('◀',-1,0)}${d('▲',0,-1)}${d('▼',0,1)}${d('▶',1,0)}</div>`:''}`);ui.style.pointerEvents='none';ui.querySelectorAll('button').forEach(b=>b.style.pointerEvents='auto')}
+function pause(){st='pause';screen(`<h1>Paused</h1>${btn('Resume','resume')}${btn('Settings','set:pause')}${btn('Quit','map')}`)}
+function end(win){st='end';let pay=G.coin;if(win){pay+=G.bonus?150:60;if(!G.bonus&&G.lv==S.done)S.done++}S.coins+=pay;save();win?sfx.win():sfx.lose();
+screen(`<h1>${win?'Level complete!':'Chomped!'}</h1><div>+🪙 ${pay}</div>${btn('Continue','map')}`)}
+ui.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;ui.style.pointerEvents='';sfx.click();const[a,x,y]=b.dataset.a.split(':');
+if(a=='menu')menu();if(a=='map')map();if(a=='shop')shop();if(a=='tab')shop(x);if(a=='set')settings(x||'menu');if(a=='pause')pause();
+if(a=='resume'){st='play';hud()}if(a=='play')play(+x,+y);
+if(a=='ctl'){S.ctl=x;save();settings(y)}if(a=='dt'){S.dt=!S.dt;save();settings(x)}
+if(a=='snd'){S.snd=!S.snd;save();settings(x)}
+if(a=='power'){G.power=0;G.shield=6;sfx.power();hud()}
+if(a=='buy'){if(!S.own.includes(x)){S.coins-=y=='s'?SH[x][1]:SK[x];S.own.push(x)}if(y=='s')S.shark=x;else S.skin=S.skin==x?'':x;save();shop(y)}});
+const pos=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*800/r.width,y:(e.clientY-r.top)*450/r.height}};
+let joy=null,pid=null;
+addEventListener('pointerdown',e=>{const t=e.target;
+if(t.dataset&&t.dataset.k){const[x,y]=t.dataset.k.split(',');keys={x:+x,y:+y};return}
+if(t.hasAttribute&&t.hasAttribute('data-boost')){boost=true;sfx.dash();return}
+if(st!='play'||t.closest('button'))return;const p=pos(e);pid=e.pointerId;
+if(S.dt&&e.timeStamp-tap<280&&G.en>=25){G.en-=25;G.dash=.3;sfx.dash()}tap=e.timeStamp;
+if(S.ctl=='Touch')aim=p;if(S.ctl=='Joystick')joy={o:p,p}});
+addEventListener('pointermove',e=>{if(e.pointerId!=pid)return;if(aim)aim=pos(e);if(joy)joy.p=pos(e)});
+const up=e=>{if(e.pointerId==pid){aim=joy=null;pid=null}else{keys={x:0,y:0};boost=false}};
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+function fish(x,y,r,col,dir,shark,skin){g.save();g.translate(x,y+Math.sin(last/300+r)*r*.08);g.scale(dir,1);const wag=Math.sin(last/90+x/30)*r*.35;g.fillStyle=col;
+g.beginPath();g.ellipse(0,0,r*1.4,r*.8,0,0,7);g.moveTo(-r,0);g.lineTo(-r*2,-r*.8+wag);g.lineTo(-r*2,r*.8+wag);g.fill();
+if(shark){g.beginPath();g.moveTo(-r*.5,-r*.6);g.lineTo(-r*.1,-r*1.5);g.lineTo(r*.5,-r*.6);g.fill();
+if(shark=='Hammerhead')g.fillRect(r*1.1,-r*.9,r*.45,r*1.8);
+if(shark=='Tiger'){g.fillStyle='#6b4310';for(let i=-2;i<2;i++)g.fillRect(i*r*.4,-r*.7,r*.15,r*.7)}
+g.fillStyle='#fff';g.beginPath();g.ellipse(r*.3,r*.4,r*.9,r*.3,0,0,7);g.fill()}
+g.fillStyle='#fff';g.beginPath();g.arc(r*.8,-r*.2,r*.22,0,7);g.fill();g.fillStyle='#000';g.beginPath();g.arc(r*.85,-r*.2,r*.11,0,7);g.fill();
+if(shark&&shark!='x'&&chomp>0){g.fillStyle='#5a0f1f';g.beginPath();g.moveTo(r*.5,r*.25);g.lineTo(r*1.5,0);g.lineTo(r*1.4,r*.7);g.fill()}g.fillStyle='#000';
+if(skin=='Top hat'){g.fillRect(r*.2,-r*1.6,r*.7,r*.9);g.fillRect(0,-r*.8,r*1.1,r*.15)}
+if(skin=='Bow tie'){g.fillStyle='#e11d48';g.beginPath();g.moveTo(0,r*.5);g.lineTo(r*.6,r);g.lineTo(r*.6,r*.5);g.lineTo(0,r);g.fill()}
+g.restore()}
+function update(dt){const s=SH[S.shark],tier=Math.min(2,G.pts/1000|0),R=[18,28,40][tier];G.t+=dt;
+let dx=keys.x,dy=keys.y;if(aim){dx=(aim.x-G.x)/60;dy=(aim.y-G.y)/60}if(joy){dx=(joy.p.x-joy.o.x)/50;dy=(joy.p.y-joy.o.y)/50}
+const m=Math.max(1,Math.hypot(dx,dy));let v=190*s[2];const fast=boost&&G.en>1;
+if(fast){v*=1.8;G.en-=40*dt}else G.en=Math.min(100,G.en+12*dt);if(G.dash>0){G.dash-=dt;v*=3}
+G.x=Math.max(30,Math.min(770,G.x+dx/m*v*dt));G.y=Math.max(30,Math.min(420,G.y+dy/m*v*dt));if(Math.abs(dx)>.1)G.face=Math.sign(dx);
+G.inv-=dt;chomp-=dt;shake-=dt;if((fast||G.dash>0)&&Math.random()<.6)fx.push({x:G.x-G.face*40,y:G.y+Math.random()*20-10,vx:-G.face*60,vy:-40,l:.5,col:'#fff'});G.shield-=dt;
+if(Math.random()<dt*(1.8+G.lv*.1)){const q=Math.random(),size=q<.55?0:q<.78?1:q<.93?2:3,d=Math.random()<.5?1:-1;
+G.fish.push({x:d>0?-80:880,y:50+Math.random()*360,d,size,r:[11,22,34,56][size],v:(60+Math.random()*60+G.lv*8)*(G.bonus?1.4:1),col:['#ffb02e','#ff6b9a','#8be04e','#54657a'][size]})}
+if(Math.random()<dt*(G.bonus?.6:.25))G.fish.push({x:Math.random()*760+20,y:-20,mine:1,r:14,v:55,d:0});
+if(Math.random()<dt*.2)G.fish.push({x:Math.random()*760+20,y:470,gold:1,r:10,v:-60,d:0});
+for(const f of G.fish){f.x+=f.d*f.v*dt;if(!f.d)f.y+=f.v*dt;
+if(Math.hypot(f.x-G.x,f.y-G.y)<R+f.r*.8){
+if(f.gold){G.coin+=10;f.dead=1;sfx.coin();pop(f.x,f.y,'#ffd83d','+10')}
+else if(!f.mine&&f.size<=tier){const n=[50,90,140][f.size],old=G.pts/1000|0;G.pts+=n;chomp=.25;sfx.eat();pop(f.x,f.y,f.col,'+'+n);if((G.pts/1000|0)>old&&G.pts<3000){sfx.grow();pop(G.x,G.y-40,'#ffd83d','You grew!')}G.hp=Math.min(s[3],G.hp+3);f.dead=1}
+else if(G.inv<=0&&G.shield<=0){G.hp-=f.mine?20:25;G.inv=1.2;shake=.35;sfx.hurt();pop(G.x,G.y,'#e5383b')}}}
+G.fish=G.fish.filter(f=>!f.dead&&f.x>-100&&f.x<900&&f.y>-40&&f.y<490);
+if(G.pts>=3000)end(1);else if(G.hp<=0)end(0)}
+function bar(y,v,col,label){g.fillStyle='#0007';g.fillRect(12,y,200,16);g.fillStyle=col;g.fillRect(12,y,200*Math.max(0,v),16);g.fillStyle='#fff';g.font='13px "Lilita One",system-ui';g.fillText(label,18,y+13)}
+function draw(t){g.save();if(shake>0&&st=='play')g.translate(Math.random()*10-5,Math.random()*10-5);scene(t);
+for(const p of fx){if(st!='pause'){p.x+=p.vx/60;p.y+=p.vy/60;p.l-=1/60}g.globalAlpha=Math.max(0,Math.min(1,p.l*2));g.fillStyle=p.col;if(p.text){g.font='22px "Lilita One",system-ui';g.fillText(p.text,p.x,p.y)}else{g.beginPath();g.arc(p.x,p.y,4,0,7);g.fill()}}
+g.globalAlpha=1;fx=fx.filter(p=>p.l>0);g.restore()}
+function scene(t){const gr=g.createLinearGradient(0,0,0,450);gr.addColorStop(0,'#27c6c9');gr.addColorStop(1,'#063a73');g.fillStyle=gr;g.fillRect(0,0,800,450);
+g.fillStyle='#ff7a66';for(let i=0;i<16;i++){const x=i*55+10,h=25+(i*37%50);for(let k=-1;k<2;k++){g.beginPath();g.ellipse(x+k*11,450-h/2,6,h/2,k*.4,0,7);g.fill()}}
+g.strokeStyle='#fff6';for(let i=0;i<14;i++){g.beginPath();g.arc(i*61%800,450-(t/25+i*97)%470,3+i%4,0,7);g.stroke()}
+if(st=='splash'){const k=Math.min(1,(t-since)/900),e=1-(1-k)**3;fish(-100+500*e,250,50,'#7d93a8',1,'Reef');g.font='72px "Lilita One",system-ui';g.textAlign='center';g.fillStyle='#ffd83d';[...'Sharkie Frenzy!'].forEach((ch,i)=>g.fillText(ch,120+i*40,(120+((i-7)**2))*e+Math.sin(t/200+i)*5));g.textAlign='left';return}
+if(st=='load'){const a=t/450;for(let i=1;i<9;i++){const b=a+i*.6;g.fillStyle='#ffd83d';g.beginPath();g.arc(400+Math.cos(b)*90,190+Math.sin(b)*90,9-i*.6,0,7);g.fill()}g.save();g.translate(400+Math.cos(a)*90,190+Math.sin(a)*90);g.rotate(a+Math.PI/2);chomp=Math.sin(t/80);fish(0,0,22,'#7d93a8',1,'Reef');g.restore();return}
+if(!G||st=='menu'||st=='title'||st=='map'){for(let i=0;i<5;i++)fish((t/(20+i*4)+i*190)%900-50,70+i*75,10,'#ffb02e',1);return}
+for(const f of G.fish){if(f.mine){g.fillStyle='#1b1b2b';g.beginPath();g.arc(f.x,f.y,f.r,0,7);g.fill();g.fillStyle='#f33';g.fillRect(f.x-3,f.y-f.r-6,6,8)}
+else if(f.gold){g.fillStyle='#ffd83d';g.beginPath();g.arc(f.x,f.y,f.r,0,7);g.fill()}else fish(f.x,f.y,f.r,f.col,f.d,f.size==3?'x':0)}
+const tier=Math.min(2,G.pts/1000|0),R=[18,28,40][tier];
+if(G.inv<=0||(t/80|0)%2)fish(G.x,G.y,R,SH[S.shark][0],G.face,S.shark,S.skin);
+if(G.shield>0){g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(G.x,G.y,R*2.1,0,7);g.stroke();g.lineWidth=1}
+bar(12,G.hp/SH[S.shark][3],'#e5383b','Health');bar(32,G.en/100,'#2f7cf6','Energy');bar(52,G.pts/3000,'#e0a100',['Small','Medium','Giant'][tier]+' '+G.pts+' / 3000');
+g.fillStyle='#fff';g.fillRect(78,52,2,16);g.fillRect(145,52,2,16);
+if(joy){g.strokeStyle='#fff';for(const[p,r]of[[joy.o,45],[joy.p,20]]){g.beginPath();g.arc(p.x,p.y,r,0,7);g.stroke()}}}
+function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(st=='play')update(dt);draw(t);requestAnimationFrame(loop)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&st=='play')pause()});
+splash();requestAnimationFrame(loop);
+</script></body></html>
